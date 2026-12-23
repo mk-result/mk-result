@@ -1,0 +1,7 @@
+const sections={jobs:"jobsList",results:"resultsList",admit:"admitList",answer:"answerList"};
+let published=[];
+fetch("data.json").then(r=>r.ok?r.json():[]).then(data=>{published=Array.isArray(data)?data:[];render();}).catch(()=>render());
+function render(){const q=(document.getElementById("search").value||"").trim().toLowerCase();Object.entries(sections).forEach(([type,id])=>{const items=published.filter(p=>p.status==="published"&&p.category===type&&[p.title,p.description,p.department].join(" ").toLowerCase().includes(q));const el=document.getElementById(id);el.innerHTML=items.length?items.map(p=>`<article class="post"><div class="meta">${escapeHtml(p.department||"सूचना")} · ${escapeHtml(p.date||"तारीख उपलब्ध नहीं")}</div><h3>${escapeHtml(p.title)}</h3><p>${escapeHtml(p.description||"आधिकारिक अधिसूचना देखें।")}</p><a href="${safeUrl(p.sourceUrl)}" target="_blank" rel="noopener noreferrer">आधिकारिक स्रोत देखें ↗</a></article>`).join(""):`<div class="empty">अभी इस श्रेणी में कोई सत्यापित अपडेट प्रकाशित नहीं है।</div>`;});}
+function escapeHtml(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function safeUrl(u){try{const x=new URL(u);return ["https:","http:"].includes(x.protocol)?x.href:"#";}catch{return "#";}}
+document.getElementById("search").addEventListener("input",render);document.getElementById("clearSearch").addEventListener("click",()=>{document.getElementById("search").value="";render();});document.getElementById("year").textContent=new Date().getFullYear();
