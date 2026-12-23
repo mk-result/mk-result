@@ -1,1 +1,295 @@
-<!doctype html><html lang="hi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MK Result Admin</title><link rel="stylesheet" href="style.css"></head><body><header class="top"><a class="brand" href="./">MK <span>RESULT</span> · ADMIN</a><a href="./">Public Website</a></header><main class="wrap"><section class="hero"><h1>Admin Panel</h1><p>सिर्फ अधिकृत Admin ही लॉगिन कर सकता है।</p></section><div id="setupMsg" class="notice hidden"></div><section class="panel" style="margin-top:18px"><h2>Admin Login</h2><form id="login" class="formgrid"><label>Email<input type="email" id="email" required autocomplete="username"></label><label>Password<input type="password" id="password" required autocomplete="current-password"></label><button>Login</button></form><button id="logout" class="secondary hidden">Logout</button><p id="msg" class="muted"></p></section><section id="dashboard" class="hidden"><div class="panel"><h2>नई पोस्ट जोड़ें</h2><form id="postForm" class="formgrid"><label>शीर्षक<input id="title" required maxlength="180"></label><label>Category<select id="category"><option>Latest Jobs</option><option>Results</option><option>Admit Cards</option><option>Answer Keys</option><option>Admissions</option></select></label><label>छोटा सारांश<textarea id="summary" rows="3" maxlength="500"></textarea></label><label>Official Source URL<input id="source" type="url" placeholder="https://..." required></label><button>Pending में Submit करें</button></form></div><div class="panel"><h2>Pending Posts</h2><div id="pending">लोड हो रहा है…</div></div><div class="panel"><h2>Published Posts</h2><div id="published">लोड हो रहा है…</div></div></section></main><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="config.js"></script><script src="admin.js"></script></body></html>
+
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MK Result | Admin Panel</title>
+  <meta name="theme-color" content="#101c35">
+
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: Arial, sans-serif;
+    }
+
+    body {
+      background: #f1f5f9;
+      color: #172033;
+      min-height: 100vh;
+    }
+
+    header {
+      background: #101c35;
+      color: white;
+      padding: 19px 5%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .brand {
+      font-size: 23px;
+      font-weight: 800;
+    }
+
+    .brand span {
+      color: #38bdf8;
+    }
+
+    .tagline {
+      color: #cbd5e1;
+      font-size: 12px;
+      margin-top: 5px;
+    }
+
+    .container {
+      width: 92%;
+      max-width: 1100px;
+      margin: 35px auto;
+    }
+
+    .login-card {
+      max-width: 420px;
+      margin: 55px auto;
+      background: white;
+      padding: 32px;
+      border-radius: 16px;
+      box-shadow: 0 10px 35px rgba(15, 23, 42, .08);
+    }
+
+    .login-card h1 {
+      font-size: 25px;
+      margin-bottom: 8px;
+    }
+
+    .sub {
+      color: #64748b;
+      font-size: 14px;
+      margin-bottom: 25px;
+    }
+
+    label {
+      display: block;
+      margin: 17px 0 7px;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    input {
+      width: 100%;
+      padding: 13px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 15px;
+      outline: none;
+    }
+
+    input:focus {
+      border-color: #2563eb;
+      box-shadow: 0 0 0 3px #dbeafe;
+    }
+
+    button {
+      border: 0;
+      border-radius: 8px;
+      padding: 13px 20px;
+      cursor: pointer;
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .primary {
+      background: #2563eb;
+      color: white;
+      width: 100%;
+      margin-top: 22px;
+    }
+
+    .primary:hover {
+      background: #1d4ed8;
+    }
+
+    .logout {
+      background: #ef4444;
+      color: white;
+    }
+
+    #loginMessage {
+      font-size: 13px;
+      margin-top: 15px;
+      line-height: 1.5;
+    }
+
+    #adminPanel {
+      display: none;
+    }
+
+    .welcome {
+      background: white;
+      padding: 28px;
+      border-radius: 14px;
+      box-shadow: 0 5px 20px rgba(15, 23, 42, .05);
+      margin-bottom: 22px;
+    }
+
+    .welcome h1 {
+      margin-bottom: 9px;
+      color: #101c35;
+    }
+
+    .welcome p {
+      color: #64748b;
+      line-height: 1.6;
+    }
+
+    .dashboard-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 18px;
+    }
+
+    .dash-card {
+      background: white;
+      padding: 24px;
+      border-radius: 13px;
+      border: 1px solid #e2e8f0;
+    }
+
+    .dash-card h3 {
+      font-size: 16px;
+      margin-bottom: 10px;
+    }
+
+    .dash-card p {
+      color: #64748b;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    footer {
+      text-align: center;
+      color: #64748b;
+      padding: 25px 10px;
+      font-size: 13px;
+    }
+
+    @media(max-width: 600px) {
+      .login-card {
+        padding: 23px;
+        margin: 35px auto;
+      }
+      header {
+        padding: 16px 5%;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+<header>
+  <div>
+    <div class="brand">MK <span>RESULT</span></div>
+    <div class="tagline">Professional Administration Dashboard</div>
+  </div>
+  <a href="index.html" style="color:white;text-decoration:none;">
+    Visit Website ↗
+  </a>
+</header>
+
+<main class="container">
+
+  <!-- LOGIN FORM -->
+  <form class="login-card" id="loginForm">
+    <h1>Admin Login</h1>
+    <p class="sub">Sign in to manage MK Result website.</p>
+
+    <label for="adminEmail">Admin Email</label>
+    <input
+      type="email"
+      id="adminEmail"
+      placeholder="Enter your email"
+      autocomplete="username"
+      required
+    >
+
+    <label for="adminPassword">Password</label>
+    <input
+      type="password"
+      id="adminPassword"
+      placeholder="Enter your password"
+      autocomplete="current-password"
+      required
+    >
+
+    <button type="submit" class="primary" id="loginBtn">
+      Login to Dashboard
+    </button>
+
+    <p id="loginMessage" role="status" aria-live="polite"></p>
+  </form>
+
+  <!-- ADMIN DASHBOARD -->
+  <section id="adminPanel">
+
+    <div class="welcome">
+      <button class="logout" id="logoutBtn" style="float:right;">
+        Logout
+      </button>
+
+      <h1>Welcome, Admin!</h1>
+      <p>
+        MK Result Administration Panel में आपका स्वागत है।
+        यहाँ से वेबसाइट की सामग्री को मैनेज किया जा सकता है।
+      </p>
+      <div style="clear:both;"></div>
+    </div>
+
+    <div class="dashboard-grid">
+
+      <div class="dash-card">
+        <h3>📢 Manage Jobs</h3>
+        <p>Latest government job notifications को मैनेज करने का सेक्शन।</p>
+      </div>
+
+      <div class="dash-card">
+        <h3>📊 Manage Results</h3>
+        <p>Published exam results की जानकारी मैनेज करें।</p>
+      </div>
+
+      <div class="dash-card">
+        <h3>🎫 Admit Cards</h3>
+        <p>Admit card notifications के लिए सेक्शन।</p>
+      </div>
+
+      <div class="dash-card">
+        <h3>📄 Answer Keys</h3>
+        <p>Answer key से जुड़ी जानकारी मैनेज करें।</p>
+      </div>
+
+    </div>
+
+  </section>
+
+</main>
+
+<footer>
+  © <span id="year"></span> MK Result | Admin Panel
+</footer>
+
+<script>
+  document.getElementById("year").textContent =
+    new Date().getFullYear();
+</script>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="admin.js"></script>
+
+</body>
+</html>
