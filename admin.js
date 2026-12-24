@@ -1,32 +1,40 @@
 (() => {
-  const $=id=>document.getElementById(id);
-  const setup=$('setupMsg'),loginBox=$('loginBox'),dashboard=$('dashboard');
-  const configured=()=>window.supabase&&window.MK_SUPABASE_URL?.startsWith('https://')&&window.MK_SUPABASE_ANON_KEY&&!window.MK_SUPABASE_ANON_KEY.includes('PASTE_');
-  if(!configured()){setup.classList.remove('hidden');setup.textContent='पहले config.js में सही Supabase Project URL और public anon/publishable key रखें। Service role key कभी न डालें।';}
-  const db=configured()?window.supabase.createClient(window.MK_SUPABASE_URL,window.MK_SUPABASE_ANON_KEY):null;
-  let allPosts=[],activeStatus='pending',editingId=null;
-  const labels={pending:'Pending',published:'Published',rejected:'Rejected'};
-  function setMsg(id,msg,cls=''){const el=$(id);el.textContent=msg;el.className=cls;}
-  async function adminCheck(){if(!db)return;const {data:{user}}=await db.auth.getUser();if(!user){loginBox.classList.remove('hidden');dashboard.classList.add('hidden');$('logoutBtn').classList.add('hidden');return;}const {data:admin,error}=await db.from('admin_users').select('user_id').eq('user_id',user.id).maybeSingle();if(error||!admin){await db.auth.signOut();setMsg('loginMsg','इस खाते को Admin अनुमति नहीं मिली है।','error');loginBox.classList.remove('hidden');dashboard.classList.add('hidden');return;}loginBox.classList.add('hidden');dashboard.classList.remove('hidden');$('logoutBtn').classList.remove('hidden');$('todayDate').textContent=new Date().toLocaleDateString('hi-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'});await refresh();}
-  $('loginForm').addEventListener('submit',async e=>{e.preventDefault();if(!db)return;setMsg('loginMsg','लॉगिन हो रहा है…');const {error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error){setMsg('loginMsg',error.message,'error');return;}setMsg('loginMsg','');await adminCheck();});
-  $('logoutBtn').addEventListener('click',async()=>{await db.auth.signOut();await adminCheck();});
-  function updateStats(){const total=allPosts.length,p=allPosts.filter(x=>x.status==='pending').length,pub=allPosts.filter(x=>x.status==='published').length,r=allPosts.filter(x=>x.status==='rejected').length;$('totalCount').textContent=total;$('pendingCount').textContent=p;$('publishedCount').textContent=pub;$('rejectedCount').textContent=r;$('pendingTabCount').textContent=p;const max=Math.max(p,pub,r,1);$('barChart').innerHTML='';[['pending',p],['published',pub],['rejected',r]].forEach(([s,n])=>{const col=document.createElement('div');col.className='bar-col';const track=document.createElement('div');track.className='bar-track';const fill=document.createElement('div');fill.className='bar-fill '+s;fill.style.height=(n/max*100)+'%';track.append(fill);const count=document.createElement('strong');count.textContent=n;const label=document.createElement('small');label.textContent=labels[s];col.append(track,count,label);$('barChart').append(col);});}
-  function renderList(){const box=$('postsList');box.replaceChildren();const q=($('adminSearch').value||'').toLocaleLowerCase('hi');const rows=allPosts.filter(p=>(activeStatus==='all'||p.status===activeStatus)&&[p.title,p.category,p.summary].join(' ').toLocaleLowerCase('hi').includes(q));if(!rows.length){const empty=document.createElement('p');empty.className='muted';empty.textContent='इस सेक्शन में अभी कोई पोस्ट नहीं है।';box.append(empty);return;}rows.forEach(p=>{const item=document.createElement('article');item.className='manage-item';const info=document.createElement('div');const badge=document.createElement('span');badge.className='status-badge status-'+p.status;badge.textContent=labels[p.status]||p.status;const title=document.createElement('h3');title.textContent=p.title;const meta=document.createElement('p');meta.textContent=(p.category||'')+' • '+(p.created_at?new Date(p.created_at).toLocaleDateString('hi-IN'):'');info.append(badge,title,meta);const actions=document.createElement('div');actions.className='manage-actions';
-    if(p.status==='pending'){actions.append(makeButton('Approve & Publish','primary-btn',()=>changeStatus(p.id,'published')));actions.append(makeButton('Reject','danger',()=>changeStatus(p.id,'rejected')));}
-    if(p.status==='published')actions.append(makeButton('Unpublish','secondary',()=>changeStatus(p.id,'pending')));
-    if(p.status==='rejected')actions.append(makeButton('Move to Pending','secondary',()=>changeStatus(p.id,'pending')));
-    actions.append(makeButton('Edit','secondary',()=>openModal(p)));actions.append(makeButton('Delete','danger',()=>deletePost(p.id)));item.append(info,actions);box.append(item);});}
-  function makeButton(text,cls,fn){const b=document.createElement('button');b.type='button';b.className=cls;b.textContent=text;b.addEventListener('click',fn);return b;}
-  async function refresh(){const {data,error}=await db.from('posts').select('*').order('created_at',{ascending:false});if(error){$('postsList').textContent='डेटा लोड नहीं हुआ: '+error.message;return;}allPosts=data||[];updateStats();renderList();}
-  async function changeStatus(id,status){const patch={status,published_at:status==='published'?new Date().toISOString():null};const {error}=await db.from('posts').update(patch).eq('id',id);if(error){alert('Update failed: '+error.message);return;}await refresh();}
-  async function deletePost(id){if(!confirm('क्या आप इस पोस्ट को हमेशा के लिए हटाना चाहते हैं?'))return;const {error}=await db.from('posts').delete().eq('id',id);if(error){alert('Delete failed: '+error.message);return;}await refresh();}
-  function showModal(){ $('postModal').classList.remove('hidden'); }
-  function closeModal(){ $('postModal').classList.add('hidden');$('postForm').reset();updateImagePreview();editingId=null;$('modalTitle').textContent='नई पोस्ट जोड़ें';$('savePostBtn').textContent='Save as Pending';setMsg('formMsg',''); }
-  function openModal(p=null){editingId=p?.id||null;$('modalTitle').textContent=p?'पोस्ट एडिट करें':'नई पोस्ट जोड़ें';$('savePostBtn').textContent=p?'Update Post':'Save as Pending';$('title').value=p?.title||'';$('category').value=p?.category||'Latest Jobs';$('sourceUrl').value=p?.source_url||'';$('imageUrl').value=p?.image_url||'';$('applyUrl').value=p?.apply_url||'';$('notificationUrl').value=p?.notification_url||'';$('officialUrl').value=p?.official_url||'';$('summary').value=p?.summary||'';updateImagePreview();setMsg('formMsg','');showModal();}
-  $('openAddBtn').addEventListener('click',()=>openModal());$('openAddBtn2').addEventListener('click',()=>openModal());$('closeModal').addEventListener('click',closeModal);$('cancelPost').addEventListener('click',closeModal);$('modalBackdrop').addEventListener('click',closeModal);
-  function updateImagePreview(){const url=$('imageUrl').value.trim(),wrap=$('imagePreview'),img=$('imagePreviewImg');if(url){img.src=url;wrap.classList.remove('hidden');img.onerror=()=>wrap.classList.add('hidden');}else{img.removeAttribute('src');wrap.classList.add('hidden');}}
-  $('imageUrl').addEventListener('input',updateImagePreview);
-  $('postForm').addEventListener('submit',async e=>{e.preventDefault();if(!db)return;const payload={title:$('title').value.trim(),category:$('category').value,summary:$('summary').value.trim(),source_url:$('sourceUrl').value.trim(),image_url:$('imageUrl').value.trim()||null,apply_url:$('applyUrl').value.trim()||null,notification_url:$('notificationUrl').value.trim()||null,official_url:$('officialUrl').value.trim()||null};setMsg('formMsg','सेव हो रहा है…');let result;if(editingId){result=await db.from('posts').update(payload).eq('id',editingId);}else{const {data:{user}}=await db.auth.getUser();result=await db.from('posts').insert({...payload,status:'pending',created_by:user.id});}if(result.error){setMsg('formMsg',result.error.message,'error');return;}closeModal();await refresh();});
-  $('adminTabs').querySelectorAll('[data-status]').forEach(b=>b.addEventListener('click',()=>{activeStatus=b.dataset.status;$('adminTabs').querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));renderList();}));$('adminSearch').addEventListener('input',renderList);
+  const $ = id => document.getElementById(id);
+  const setup = $("setupMsg"), loginBox = $("loginBox"), dashboard = $("dashboard");
+  const configured = () => window.supabase && window.MK_SUPABASE_URL?.startsWith("https://") && window.MK_SUPABASE_ANON_KEY && !window.MK_SUPABASE_ANON_KEY.includes("PASTE_");
+  if (!configured()) { setup.classList.remove("hidden"); setup.textContent = "पहले config.js में Supabase Project URL और public anon/publishable key भरें। Service role key यहाँ कभी न डालें।"; }
+  const db = configured() ? window.supabase.createClient(window.MK_SUPABASE_URL,window.MK_SUPABASE_ANON_KEY) : null;
+
+  async function adminCheck() {
+    if (!db) return;
+    const {data:{user}} = await db.auth.getUser();
+    if (!user) { loginBox.classList.remove("hidden"); dashboard.classList.add("hidden"); return; }
+    const {data:admin,error} = await db.from("admin_users").select("user_id").eq("user_id",user.id).maybeSingle();
+    if (error || !admin) { await db.auth.signOut(); $("loginMsg").textContent = "इस खाते को Admin अनुमति नहीं मिली है।"; loginBox.classList.remove("hidden"); dashboard.classList.add("hidden"); return; }
+    loginBox.classList.add("hidden"); dashboard.classList.remove("hidden"); await refresh();
+  }
+
+  $("loginForm").addEventListener("submit",async e=>{e.preventDefault(); if(!db)return; $("loginMsg").textContent="लॉगिन हो रहा है…"; const {error}=await db.auth.signInWithPassword({email:$("email").value,password:$("password").value}); $("loginMsg").textContent=error?error.message:""; if(!error) await adminCheck();});
+  $("logoutBtn").addEventListener("click",async()=>{await db.auth.signOut();await adminCheck();});
+
+  $("fetchRssBtn").addEventListener("click", async () => {
+    if (!db) return;
+    const btn = $("fetchRssBtn"), msg = $("rssMsg");
+    btn.disabled = true; msg.textContent = "RSS Feed जाँची जा रही है…";
+    try {
+      const { data, error } = await db.functions.invoke("fetch-sarkariresult-feed", { body: {} });
+      if (error) throw error;
+      msg.textContent = `काम पूरा: ${data?.inserted ?? 0} नई पोस्ट Pending में आईं। ${data?.skipped ?? 0} पहले से मौजूद/छोड़ी गईं।`;
+      await refresh();
+    } catch (e) {
+      msg.textContent = "RSS Import नहीं हुआ: " + (e?.message || String(e)) + " — Supabase Function deploy और secrets जाँचें।";
+    } finally { btn.disabled = false; }
+  });
+
+  $("postForm").addEventListener("submit",async e=>{e.preventDefault(); if(!db)return; $("formMsg").textContent="सेव हो रहा है…"; const {data:{user}}=await db.auth.getUser(); const {error}=await db.from("posts").insert({title:$("title").value.trim(),category:$("category").value,summary:$("summary").value.trim(),source_url:$("sourceUrl").value.trim(),status:"pending",created_by:user.id}); $("formMsg").textContent=error?error.message:"पोस्ट Pending में सेव हो गई।"; if(!error){e.target.reset();await refresh();}});
+
+  async function listInto(target,status){const box=$(target);box.innerHTML="लोड हो रहा है…";const {data,error}=await db.from("posts").select("*").eq("status",status).order("created_at",{ascending:false});if(error){box.textContent="डेटा लोड नहीं हुआ: "+error.message;return;}box.innerHTML="";if(!data?.length){box.textContent="कोई पोस्ट नहीं है।";return;}data.forEach(p=>{const row=document.createElement("div");row.className="post-row";const h=document.createElement("strong");h.textContent=p.title;const meta=document.createElement("p");meta.textContent=(p.category||"")+" • "+(p.summary||"");const link=document.createElement("a");link.href=p.source_url;link.target="_blank";link.rel="noopener noreferrer";link.textContent="मूल पोस्ट खोलें";row.append(h,meta,link);if(status==="pending"){const approve=document.createElement("button");approve.textContent="Approve & Publish";approve.addEventListener("click",()=>changeStatus(p.id,"published"));const reject=document.createElement("button");reject.className="danger";reject.textContent="Reject";reject.addEventListener("click",()=>changeStatus(p.id,"rejected"));row.append(approve,reject);}box.append(row);});}
+  async function changeStatus(id,status){const {error}=await db.from("posts").update({status,published_at:status==="published"?new Date().toISOString():null}).eq("id",id);if(error)alert("Update failed: "+error.message);else await refresh();}
+  async function refresh(){await listInto("pendingList","pending");await listInto("publishedList","published");}
   adminCheck();
 })();
