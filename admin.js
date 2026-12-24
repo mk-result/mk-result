@@ -18,6 +18,41 @@
   $("logoutBtn").addEventListener("click",async()=>{await db.auth.signOut();await adminCheck();});
 
   $("fetchRssBtn").addEventListener("click", async () => {
+  const btn = $("fetchRssBtn");
+  const msg = $("rssMsg");
+
+  btn.disabled = true;
+  msg.textContent = "जाँच हो रही है...";
+
+  try {
+    const { data, error } = await db.functions.invoke(
+      "fetch-sarkariresult-feed",
+      { body: {} }
+    );
+
+    if (error) {
+      let detail = error.message || String(error);
+
+      if (error.context) {
+        try {
+          detail += " | " + await error.context.text();
+        } catch (_) {
+          detail += " | " + String(error.context);
+        }
+      }
+
+      throw new Error(detail);
+    }
+
+    msg.textContent = JSON.stringify(data);
+    await refresh();
+
+  } catch (e) {
+    msg.textContent = "असली Error: " + (e.message || String(e));
+  } finally {
+    btn.disabled = false;
+  }
+});
     if (!db) return;
     const btn = $("fetchRssBtn"), msg = $("rssMsg");
     btn.disabled = true; msg.textContent = "RSS Feed जाँची जा रही है…";
